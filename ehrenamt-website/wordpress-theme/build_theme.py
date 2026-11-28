@@ -23,6 +23,9 @@ css += """
 .wp-site-blocks>*{margin-block-start:0!important;margin-block-end:0!important}
 body{margin:0}
 .wp-block-post-content>*{margin:0!important;max-width:none!important}
+/* Kontrast nach WCAG 2.0 AA: Hover-Blau und Erfolgs-Grün dunkler */
+.hover\\:bg-\\[\\#0077ed\\]:hover{background-color:#0066cc}
+.bg-\\[\\#34c759\\]{background-color:#248a3d}
 /* Formular-Auswahl-Chips ohne JavaScript */
 .efd-chip:has(input:checked){background:#1d1d1f;color:#fff;--tw-ring-color:#1d1d1f}
 .efd-chip:has(input:focus-visible){outline:3px solid #0071e3;outline-offset:2px}
@@ -65,6 +68,13 @@ def wp_fixes(slug, main):
         sp.decompose()
         if parent is not None and not parent.get_text(strip=True) and not parent.find(["img", "svg", "a", "button"]):
             parent.decompose()
+    # 1b) Nackte E-Mail-Adressen als mailto-Link
+    import re as _re
+    for node in list(soup.find_all(string=_re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}"))):
+        if node.find_parent("a") or node.parent.name in ("script", "style"):
+            continue
+        frag = _re.sub(r"([\w.+-]+@[\w-]+\.[a-z]{2,})", r'<a class="link" href="mailto:\1">\1</a>', str(node))
+        node.replace_with(BeautifulSoup(frag, "html.parser"))
     # 2) Spenden: Online-Spenden-Karte hat noch keinen PayPal-Link -> raus
     if slug == "spenden":
         for t in soup.find_all(["h2", "h3"]):
@@ -161,7 +171,7 @@ json.dump(pages, open(f"{T}/content/pages.json", "w"), ensure_ascii=False, inden
 open(f"{T}/style.css", "w").write("""/*
 Theme Name: Ehrenamt für Darmstadt
 Description: Apple-minimalistisches Theme für Ehrenamt für Darmstadt e.V. Beim Aktivieren werden alle Seiten automatisch angelegt.
-Version: 4.0
+Version: 5.0
 Requires at least: 6.4
 Requires PHP: 7.4
 Text Domain: ehrenamt-darmstadt
@@ -185,7 +195,7 @@ open(f"{T}/functions.php", "w").write(r"""<?php
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /* Version der mitgelieferten Inhalte – bei Änderungen erhöhen */
-define( 'EFD_CONTENT_VERSION', 4 );
+define( 'EFD_CONTENT_VERSION', 5 );
 
 require_once __DIR__ . '/inc/forms.php';
 
@@ -206,7 +216,6 @@ add_action( 'wp_enqueue_scripts', function () {
 } );
 
 add_action( 'wp_head', function () {
-	echo '<link rel="icon" href="' . esc_url( get_theme_file_uri( 'assets/icon.png' ) ) . '">';
 	echo '<meta name="theme-color" content="#FFFFFF">';
 } );
 
@@ -245,7 +254,21 @@ add_filter( 'render_block_core/template-part', function ( $content, $block ) {
 }, 20, 2 );
 
 /* Beim Aktivieren: Seiten anlegen, Startseite + Permalinks setzen */
+/* Favicon/App-Icon, solange im Customizer kein eigenes Website-Icon gesetzt ist */
+add_action( 'wp_head', function () {
+	if ( has_site_icon() ) { return; }
+	$m = get_theme_file_uri( 'assets/media/' );
+	echo '<link rel="icon" href="' . esc_url( $m . 'favicon.0sv_zf67i6pu4.ico' ) . '" sizes="any">' . "\n";
+	echo '<link rel="icon" type="image/png" href="' . esc_url( $m . 'icon.27cdywcz6l2c2.png' ) . '">' . "\n";
+	echo '<link rel="apple-touch-icon" href="' . esc_url( $m . 'apple-icon.2zvomz2y3lv4t.png' ) . '">' . "\n";
+}, 2 );
+
 function efd_setup_pages() {
+	/* Übrig gebliebene Seiten vom ersten Import in den Papierkorb (wiederherstellbar) */
+	foreach ( array( 'home', '404-2', 'sample-page' ) as $old ) {
+		$o = get_page_by_path( $old );
+		if ( $o && 'page' === $o->post_type ) { wp_trash_post( $o->ID ); }
+	}
 	$pages = json_decode( file_get_contents( get_theme_file_path( 'content/pages.json' ) ), true );
 	if ( ! $pages ) { return; }
 	kses_remove_filters();
